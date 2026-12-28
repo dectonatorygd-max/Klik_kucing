@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klik Kucing</title>
+<style>
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    font-family: system-ui, sans-serif; background: #fff3e0; color: #4e342e;
+  }
+  #poin { font-size: 2rem; font-weight: bold; }
+  #kucing {
+    font-size: 9rem; background: none; border: 0; cursor: pointer;
+    user-select: none; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent; transition: transform .08s;
+  }
+  #kucing:active { transform: scale(.85); }
+  .plus {
+    position: fixed; pointer-events: none; font-size: 1.5rem; font-weight: bold;
+    color: #e65100; animation: naik .8s forwards;
+  }
+  @keyframes naik { to { transform: translateY(-80px); opacity: 0; } }
+  #upgrade {
+    padding: .8rem 1.4rem; border: 0; border-radius: 99px;
+    background: #2e7d32; color: white; font-size: 1rem; cursor: pointer;
+  }
+  #upgrade:disabled { background: #bdbdbd; color: #424242; cursor: default; }
+  #musik {
+    margin-top: 1rem; padding: .6rem 1.2rem; border: 0; border-radius: 99px;
+    background: #5d4037; color: white; font-size: 1rem; cursor: pointer;
+  }
+  #reset {
+    margin-top: 1rem; padding: .6rem 1.2rem; border: 0; border-radius: 99px;
+    background: #ff8a65; color: white; font-size: 1rem; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <h1>Klik Kucingnya!</h1>
+  <div id="poin">Poin: 0</div>
+  <button id="kucing" aria-label="Klik kucing">🐱</button>
+  <button id="upgrade"></button>
+  <button id="musik">🔊 Musik: nyala</button>
+  <button id="reset">Ulang dari 0</button>
+
+<script>
+  const poinEl = document.getElementById('poin');
+  const kucing = document.getElementById('kucing');
+  let poin = 0;
+  try { poin = Number(localStorage.getItem('poinKucing')) || 0; } catch (e) {}
+
+  const upgradeEl = document.getElementById('upgrade');
+  let level = 1;
+  try { level = Number(localStorage.getItem('levelKucing')) || 1; } catch (e) {}
+  const harga = () => 20 * 2 ** (level - 1);
+
+  function tampil() {
+    upgradeEl.textContent = 'Upgrade klik +' + level + ' → +' + (level + 1) + ' (' + harga() + ' poin)';
+    upgradeEl.disabled = poin < harga();
+    try { localStorage.setItem('levelKucing', level); } catch (e) {}
+    poinEl.textContent = 'Poin: ' + poin;
+    try { localStorage.setItem('poinKucing', poin); } catch (e) {}
+  }
+
+  // Suara dibuat langsung oleh browser, tanpa file audio
+  let ctx, timer, langkah = 0, musikNyala = true;
+  const musikEl = document.getElementById('musik');
+
+  function nada(frek, durasi, jenis, volume, akhir) {
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = jenis;
+    o.frequency.setValueAtTime(frek, t);
+    if (akhir) o.frequency.exponentialRampToValueAtTime(akhir, t + durasi);
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + durasi);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + durasi);
+  }
+
+  // Melodi ceria buatan sendiri (0 = jeda)
+  const melodi = [523, 0, 659, 784, 880, 0, 784, 0, 698, 0, 587, 698, 659, 0, 523, 0];
+  const bas = [131, 175, 147, 196];
+
+  function putar() {
+    if (timer || !musikNyala || !ctx) return;
+    timer = setInterval(() => {
+      const i = langkah % melodi.length;
+      if (melodi[i]) nada(melodi[i], .22, 'triangle', .08);
+      if (i % 4 === 0) nada(bas[i / 4], .5, 'sine', .12);
+      langkah++;
+    }, 230);
+  }
+
+  function berhenti() { clearInterval(timer); timer = null; }
+
+  // Browser baru mengizinkan suara setelah layar disentuh
+  function mulaiAudio() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    if (!ctx) ctx = new Audio();
+    if (ctx.state === 'suspended') ctx.resume();
+    putar();
+  }
+  document.addEventListener('click', mulaiAudio, true);
+  document.addEventListener('visibilitychange', () => document.hidden ? berhenti() : putar());
+
+  musikEl.addEventListener('click', () => {
+    musikNyala = !musikNyala;
+    musikEl.textContent = musikNyala ? '🔊 Musik: nyala' : '🔇 Musik: mati';
+    musikNyala ? putar() : berhenti();
+  });
+
+  kucing.addEventListener('click', (e) => {
+    nada(600, .12, 'square', .12, 1200);
+    kucing.textContent = '😾';
+    clearTimeout(kucing.balik);
+    kucing.balik = setTimeout(() => kucing.textContent = '🐱', 300);
+    poin += level;
+    tampil();
+
+    const kotak = kucing.getBoundingClientRect();
+    const plus = document.createElement('div');
+    plus.className = 'plus';
+    plus.textContent = '+' + level;
+    plus.style.left = (e.clientX || kotak.left + kotak.width / 2) + 'px';
+    plus.style.top = (e.clientY || kotak.top) + 'px';
+    document.body.appendChild(plus);
+    setTimeout(() => plus.remove(), 800);
+  });
+
+  upgradeEl.addEventListener('click', () => {
+    if (poin < harga()) return;
+    poin -= harga();
+    level++;
+    tampil();
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    poin = 0;
+    level = 1;
+    tampil();
+  });
+
+  tampil();
+</script>
+</body>
+</html>
